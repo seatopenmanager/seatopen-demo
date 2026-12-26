@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Seat Open 시안 검토</title>
+  <link rel="stylesheet" href="review.css">
+  <script src="review.js" defer></script>
+</head>
+<body>
+  <header class="brand"><span class="brand-mark" aria-hidden="true"></span>Seat Open</header>
+  <main>
+    <form id="lock" class="lock">
+      <h1>시안 검토</h1>
+      <label for="password">비밀번호</label>
+      <input id="password" type="password" required autocomplete="off">
+      <button class="primary">열기</button>
+      <p id="lock-status" class="error" role="alert"></p>
+    </form>
+    <section id="catalog" hidden aria-labelledby="catalog-title">
+      <h1 id="catalog-title">0.1.6 시안</h1>
+      <p id="sync-status" class="error" role="status"></p>
+      <button id="sync" hidden>다시 불러오기</button>
+      <div id="groups"></div>
+    </section>
+    <section id="viewer" hidden aria-labelledby="image-title">
+      <div class="image-header">
+        <button id="back">‹ 목록</button>
+        <h1 id="image-title"></h1>
+      </div>
+      <p id="image-question" class="question" tabindex="0" hidden></p>
+      <div id="stage" aria-label="시안 그림">
+        <img id="picture" alt="" draggable="false">
+        <div id="pins"></div>
+        <p id="image-status" role="status"></p>
+      </div>
+      <p id="gesture-status" role="status"></p>
+      <nav class="toolbar" aria-label="그림 조작">
+        <button id="previous">‹ 이전</button>
+        <button id="mark" class="primary" aria-pressed="false">표시하기</button>
+        <button id="next">다음 ›</button>
+      </nav>
+      <h2>코멘트</h2>
+      <div id="comments"></div>
+    </section>
+  </main>
+  <dialog id="sheet">
+    <form id="editor">
+      <h2 id="sheet-title">코멘트</h2>
+      <p id="comment-detail"></p>
+      <textarea id="comment-text" aria-label="수정 요청" placeholder="수정 요청을 적어 주세요" maxlength="2000" rows="4"></textarea>
+      <p id="sheet-status" class="error" role="alert"></p>
+      <div class="sheet-actions">
+        <button id="remove" type="button" class="danger" hidden>지우기</button>
+        <span></span>
+        <button id="cancel" type="button">취소</button>
+        <button id="save" type="submit" class="primary">저장</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
