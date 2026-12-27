@@ -20,6 +20,12 @@
     </form>
     <section id="catalog" hidden aria-labelledby="catalog-title">
       <h1 id="catalog-title">0.1.6 시안</h1>
+      <label class="version-filter">코멘트 판
+        <select id="catalog-version">
+          <option value="">전체</option><option>0.1.6</option><option>0.1.7</option>
+          <option value="0.1.6-review">0.1.6 검토 중</option>
+        </select>
+      </label>
       <p id="sync-status" class="error" role="status"></p>
       <button id="sync" hidden>다시 불러오기</button>
       <div id="groups"></div>
@@ -28,6 +34,7 @@
       <div class="image-header">
         <button id="back">‹ 목록</button>
         <h1 id="image-title"></h1>
+        <button id="fit" class="desktop-only">폭 맞춤</button>
       </div>
       <p id="image-question" class="question" tabindex="0" hidden></p>
       <div id="stage" aria-label="시안 그림">
@@ -41,13 +48,22 @@
         <button id="mark" class="primary" aria-pressed="false">표시하기</button>
         <button id="next">다음 ›</button>
       </nav>
-      <h2>코멘트</h2>
+      <div class="comment-heading">
+        <h2>코멘트</h2>
+        <label class="version-filter">코멘트 판
+          <select id="viewer-version">
+            <option value="">전체</option><option>0.1.6</option><option>0.1.7</option>
+            <option value="0.1.6-review">0.1.6 검토 중</option>
+          </select>
+        </label>
+      </div>
       <div id="comments"></div>
     </section>
   </main>
   <dialog id="sheet">
     <form id="editor">
       <h2 id="sheet-title">코멘트</h2>
+      <p id="sheet-version" class="version-tag"></p>
       <p id="comment-detail"></p>
       <textarea id="comment-text" aria-label="수정 요청" placeholder="수정 요청을 적어 주세요" maxlength="2000" rows="4"></textarea>
       <p id="sheet-status" class="error" role="alert"></p>

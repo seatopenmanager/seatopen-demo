@@ -2,12 +2,17 @@
 const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
 const statusNames = { new: '새 요청', forwarded: '전달됨', applied: '반영됨' };
-const groups = ['01 확정반영', '02 결정필요', '보류'];
+const groups = [[3, '검토 중(대표 확인 대기)'], [0, '01 확정반영'], [1, '02 결정필요'], [2, '보류']];
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 let key, catalog, proof;
 let rows = [], synced = false, index = -1, imageUrl, imageRequest;
 let transform, marking = false, selected, draft, editing, confirming, busy = false;
 const stage = $('stage');
+const desktop = matchMedia('(min-width: 900px)');
+const requestVersion = '0.1.7';
+const reviewVersion = '0.1.6-review';
+const versionLabel = version => version === reviewVersion ? '0.1.6 검토 중 시안' : version + ' 수정 요청';
+let versionFilter = '';
 const pointers = new Map();
 let moved, priorTap, pinch, lastWidth, lastHeight;
 
@@ -100,13 +105,38 @@ async function syncComments() {
 }
 $('sync').onclick = syncComments;
 
+function rowVersion(row) {
+  return row.review_version || '0.1.6';
+}
+
+function matchesVersion(row) {
+  return !versionFilter || rowVersion(row) === versionFilter;
+}
+
+function belongsToImage(row, item) {
+  return item && (row.file_name === item.file || row.file_name === item.legacyFile);
+}
+
+function setVersionFilter(value) {
+  versionFilter = value;
+  for (const id of ['catalog-version', 'viewer-version']) $(id).value = value;
+  renderCatalog();
+  if (index >= 0) renderComments();
+}
+
+for (const id of ['catalog-version', 'viewer-version'])
+  $(id).onchange = event => setVersionFilter(event.target.value);
+
 function renderCatalog() {
   const expanded = $('groups').querySelector('details')?.open;
   $('groups').replaceChildren();
-  groups.forEach((name, group) => {
+  for (const [group, name] of groups) {
+    const items = catalog.items.filter(item => item.group === group);
+    if (!items.length) continue;
     const block = element(group === 2 ? 'details' : 'section', undefined, 'group');
     if (group === 2) block.open = Boolean(expanded);
-    block.append(element(group === 2 ? 'summary' : 'h2', name));
+    const heading = group === 1 && items.some(item => item.legacyFile) ? '결정 반영' : name;
+    block.append(element(group === 2 ? 'summary' : 'h2', heading));
     catalog.items.forEach((item, position) => {
       if (item.group !== group) return;
       const label = title(item);
@@ -117,7 +147,7 @@ function renderCatalog() {
       image.alt = '';
       image.loading = 'lazy';
       image.src = 'data:image/webp;base64,' + item.thumb;
-      const count = rows.filter(row => row.file_name === item.file && row.status !== 'applied').length;
+      const count = rows.filter(row => belongsToImage(row, item) && row.status !== 'applied' && matchesVersion(row)).length;
       const captions = element('span', undefined, 'tile-captions');
       captions.append(element('span', label, 'ellipsis'));
       if (item.question) captions.append(element('span', item.question, 'ellipsis question'));
@@ -126,15 +156,15 @@ function renderCatalog() {
       block.append(tile);
     });
     $('groups').append(block);
-  });
+  }
 }
 
 function title(item) {
-  return (item.question ? '결정 ' : '') + item.number + ' · ' + item.title;
+  return (item.question || item.group === 3 ? '결정 ' : '') + item.number + ' · ' + item.title;
 }
 
 function currentRows() {
-  return rows.filter(row => row.file_name === catalog.items[index]?.file)
+  return rows.filter(row => belongsToImage(row, catalog.items[index]) && matchesVersion(row))
     .sort((a, b) => a.number - b.number);
 }
 
@@ -147,6 +177,7 @@ async function openImage(position) {
   imageRequest = request;
   index = position;
   const item = catalog.items[index];
+  stage.style.setProperty('--image-ratio', item.width + ' / ' + item.height);
   $('catalog').hidden = true;
   $('viewer').hidden = false;
   $('image-title').textContent = title(item);
@@ -192,6 +223,7 @@ $('back').onclick = () => {
 $('previous').onclick = () => openImage(index - 1);
 $('next').onclick = () => openImage(index + 1);
 $('mark').onclick = () => setMark(!marking);
+$('fit').onclick = resetView;
 
 function setMark(active) {
   marking = active;
@@ -199,12 +231,15 @@ function setMark(active) {
   stage.classList.toggle('placing', active);
   $('mark').disabled = $('picture').hidden;
   $('mark').setAttribute('aria-pressed', String(active));
-  $('gesture-status').textContent = active ? '코멘트를 남길 위치를 톡 눌러 주세요' : '';
+  $('gesture-status').textContent = active
+    ? (desktop.matches ? '코멘트를 남길 위치를 클릭하세요' : '코멘트를 남길 위치를 톡 눌러 주세요')
+    : (desktop.matches ? '휠로 확대하고 끌어서 이동하세요' : '');
 }
 
 function resetView() {
   const item = catalog.items[index];
-  const fit = Math.min(stage.clientWidth / item.width, stage.clientHeight / item.height);
+  const widthFit = stage.clientWidth / item.width;
+  const fit = desktop.matches ? widthFit : Math.min(widthFit, stage.clientHeight / item.height);
   lastWidth = stage.clientWidth;
   lastHeight = stage.clientHeight;
   transform = { w: item.width * fit, h: item.height * fit, x: 0, y: 0, scale: 1 };
@@ -237,6 +272,20 @@ function zoom(scale, from, to = from) {
   paint();
 }
 
+stage.addEventListener('wheel', event => {
+  if (!desktop.matches || $('picture').hidden || !event.deltaY) return;
+  event.preventDefault();
+  const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
+  zoom(transform.scale * Math.exp(clamp(-pixels * 0.0025, -1, 1)), point(event));
+}, { passive: false });
+
+desktop.addEventListener('change', () => {
+  if (index >= 0) {
+    resetView();
+    setMark(marking);
+  }
+});
+
 function focusPin(row) {
   selected = row.id;
   const t = transform;
@@ -268,7 +317,10 @@ function renderComments() {
     const button = element('button', undefined, 'comment-row');
     button.title = row.body;
     button.onclick = () => focusPin(row);
-    button.append(element('span', row.number + '번', 'number'), element('span', row.body, 'ellipsis'),
+    const version = rowVersion(row);
+    button.append(element('span', row.number + '번', 'number'),
+      element('span', version === reviewVersion ? '0.1.6 검토 중' : version, 'version-tag'),
+      element('span', row.body, 'ellipsis'),
       element('span', statusNames[row.status], 'state'));
     list.append(button);
   }
@@ -311,7 +363,8 @@ stage.addEventListener('pointermove', event => {
     pinch = measurement;
     return;
   }
-  if (Math.hypot(next.x - previous.start.x, next.y - previous.start.y) > 9) moved = true;
+  if (Math.hypot(next.x - previous.start.x, next.y - previous.start.y) > (event.pointerType === 'mouse' ? 4 : 9))
+    moved = true;
   if (moved) {
     priorTap = null;
     transform.x += next.x - previous.x;
@@ -323,7 +376,8 @@ function endPointer(event) {
   const pointer = pointers.get(event.pointerId);
   if (!pointer) return;
   pointers.delete(event.pointerId);
-  if (pointers.size || moved || event.type !== 'pointerup' || performance.now() - pointer.time > 450) return;
+  if (pointers.size || moved || event.type !== 'pointerup'
+    || (event.pointerType !== 'mouse' && performance.now() - pointer.time > 450)) return;
   const location = point(event);
   const t = transform;
   if (marking) {
@@ -350,9 +404,12 @@ function openSheet(row, coords) {
   setMark(false);
   editing = row;
   selected = row?.id || null;
-  draft = row || { ...coords, id: crypto.randomUUID(), file_name: catalog.items[index].file };
+  const item = catalog.items[index];
+  draft = row || { ...coords, id: crypto.randomUUID(), file_name: item.file,
+    review_version: item.reviewVersion || requestVersion };
   confirming = false;
   $('sheet-title').textContent = row ? row.number + '번 코멘트' : '코멘트';
+  $('sheet-version').textContent = versionLabel(rowVersion(draft));
   $('comment-detail').textContent = row?.body || '';
   $('comment-text').value = row?.body || '';
   $('comment-text').hidden = Boolean(row);
@@ -384,6 +441,8 @@ async function modify(action, values) {
       if (action !== 'delete') rows.push(result);
     }
     $('sheet').close();
+    if (action.startsWith('add_') && versionFilter && versionFilter !== rowVersion(draft))
+      setVersionFilter(rowVersion(draft));
     renderCatalog();
   } catch {
     $('sheet-status').textContent = action === 'delete' ? '지우지 못했습니다. 다시 시도해 주세요.' : '저장 안 됨, 다시 시도';
@@ -415,7 +474,8 @@ $('editor').addEventListener('submit', event => {
   if (editing) {
     void modify('edit', { content: body, expected_version: editing.version });
   } else {
-    void modify('add', { content: body, file: draft.file_name, px: draft.x, py: draft.y });
+    const action = rowVersion(draft) === reviewVersion ? 'add_review_016' : 'add_017';
+    void modify(action, { content: body, file: draft.file_name, px: draft.x, py: draft.y });
   }
 });
 
